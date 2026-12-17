@@ -1,0 +1,5 @@
+package voice
+
+// Called only for a recognized local screen intent from the physical user's turn.
+// Nil on devices whose display does not provide these surfaces.
+var MusoOpenSurface func(string) bool

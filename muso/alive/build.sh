@@ -11,6 +11,9 @@ cp -a "$src/." "$tmp/"
 cp "$here/screen.go.template" "$tmp/echod/internal/feature/display/muso_screen.go"
 cp "$here/think.go.template" "$tmp/echod/internal/feature/assistant/muso_think.go"
 cp "$here/think_test.go.template" "$tmp/echod/internal/feature/assistant/muso_think_test.go"
+cp "$here/brain.go.template" "$tmp/echod/internal/config/muso_brain.go"
+cp "$here/surface.go.template" "$tmp/echod/internal/feature/voice/muso_surface.go"
+for file in "$here"/commands/muso_local_*.go; do cp "$file" "$tmp/echod/internal/feature/assistant/"; done
 python3 - "$tmp" <<'PY'
 from pathlib import Path
 import sys
@@ -27,11 +30,12 @@ edit("display/custom_screens.go",
 edit("display/custom_screens.go",
      'if !ok || s.phase != "idle" || over {',
      'if !ok || (s.phase != "idle" && name != musoID) || over {')
+edit("../config/store.go", 'func Get() Config { return store().Get() }', 'func Get() Config { return musoBrain(store().Get()) }')
 edit("assistant/assistant.go",
      'b := config.Get().Brain\n\tc := &llm.Client{',
-     'b := config.Get().Brain\n\tif strings.TrimRight(b.LLM, "/") == musoEndpoint { return musoThink(ctx, heard) }\n\tc := &llm.Client{')
+     'b := config.Get().Brain\n\tif endpoint := strings.TrimRight(b.LLM, "/"); endpoint == musoDirectEndpoint || endpoint == musoGatewayEndpoint { return musoThink(ctx, heard, endpoint) }\n\tc := &llm.Client{')
 PY
 cd "$tmp/echod"
 gofmt -w internal/feature/display/muso_screen.go internal/feature/display/custom_screens.go internal/feature/assistant/muso_think*.go internal/feature/assistant/assistant.go
-go test ./internal/feature/assistant -run '^TestMusoStream$' -count=1
+go test ./internal/feature/assistant -run '^TestMuso' -count=1
 GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -o "$out/techo5-muso-arm" ./cmd/echod

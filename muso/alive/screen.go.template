@@ -17,6 +17,7 @@ import (
  "time"
 
  "github.com/HuskerMinion/techo5/echod/internal/hardware/touch"
+ "github.com/HuskerMinion/techo5/echod/internal/feature/voice"
 )
 
 const musoRoot = "/data/techo5-linux/muso-alive"
@@ -43,10 +44,32 @@ var musoFace struct {
 
 func init() {
  musoFace.inputs = make(chan musoSample,1)
+ voice.MusoOpenSurface = func(surface string) bool {
+  d:=Get()
+  switch surface {
+  case "apps":
+   d.openDrawer(drawerAddons)
+   return true
+  case "cameras","alarms","radio":
+   return d.OpenSheet(surface)
+  case "browser":
+   if !addonRunning("techo5-browser") { return false }
+   d.addonTileTap("techo5-browser")
+   return true
+  }
+  return false
+ }
  registerScreen(customScreen{id:musoID,label:"Muso",rank:25,
   offered: func() bool { i,e:=os.Stat(musoRoot+"/face"); return e==nil && i.Mode().IsRegular() && i.Mode().Perm()&0111!=0 },
   next: func(s scene) time.Duration { if s.phase=="idle" && s.now.Unix()-musoFace.touched.Load()>90 { return 90*time.Millisecond }; return 50*time.Millisecond },
-  gesture:func(d *Display,g touch.Gesture, _ image.Point) { if g.Kind==touch.Tap { musoFace.touchPulse.Store(true); musoFace.touched.Store(time.Now().Unix()); d.wake() } },
+  gesture:func(d *Display,g touch.Gesture, p image.Point) {
+   if g.Kind!=touch.Tap {return}
+   if z,ok:=customZoneAt(p);ok && z.kind=="muso_apps" {
+    d.openDrawer(drawerAddons)
+    return
+   }
+   musoFace.touchPulse.Store(true); musoFace.touched.Store(time.Now().Unix()); d.wake()
+  },
   draw:drawMuso,
  })
 }
@@ -129,7 +152,8 @@ func drawMuso(r *renderer,s scene) []customZone {
   top:=e.CY-h/2+max(0.,e.UpperLid)
   bottom:=e.CY+h/2-max(0.,e.LowerLid)
   if bottom<top+2 { mid:=(top+bottom)/2;top,bottom=mid-1,mid+1 }
-  b:=image.Rect(x(e.CX-e.Width/2),y(top),x(e.CX+e.Width/2),y(bottom))
+  cx:=e.CX+max(-1.,min(1.,e.PupilX))*5
+  b:=image.Rect(x(cx-e.Width/2),y(top),x(cx+e.Width/2),y(bottom))
   if b.Dx()>0 && b.Dy()>0 { r.roundFill(b,float64(min(b.Dx(),b.Dy()))*.46,hue,shadow) }
  }
  m:=face.Mouth
@@ -148,5 +172,15 @@ func drawMuso(r *renderer,s scene) []customZone {
  }
  // Respect TECHO5's existing privacy indication, not an app-only mute indicator.
  if s.micOffSaid() || s.linkDown!="" { r.header(s) }
+ if s.phase=="idle" {
+  size:=r.s(52)
+  b:=image.Rect(r.w-r.s(94),r.h-r.s(67),r.w-r.s(14),r.h-r.s(15))
+  if b.Dx()>0 && size>0 {
+   r.roundFill(b,float64(size)/2,color.RGBA{48,34,72,255},color.RGBA{35,24,53,255})
+   text:="Apps"
+   r.text(r.small,text,b.Min.X+(b.Dx()-r.width(r.small,text))/2,b.Min.Y+b.Dy()/2+r.s(6),hue)
+   return []customZone{{r:b,kind:"muso_apps"}}
+  }
+ }
  return nil
 }

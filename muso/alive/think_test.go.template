@@ -18,3 +18,9 @@ func TestMusoStream(t *testing.T) {
   if got!=v.want || (v.want=="")!=(err!=nil) {t.Fatalf("got %q, %v",got,err)}
  }) }
 }
+
+func TestMusoSurfaces(t *testing.T) {
+ for _,p:=range [][2]string{{"¡Abre las aplicaciones!","apps"},{"abre la cámara","cameras"},{"abre las alarmas","alarms"},{"abre el navegador","browser"},{"abre la radio","radio"},{"prende la radio",""},{"enciende cámara oculta",""},{"abre YouTube en el navegador y entra a mi cuenta",""}} {
+  got,_:=musoSurface(p[0]); if got!=p[1] {t.Errorf("intent %q: %q != %q",p[0],got,p[1])}
+ }
+}

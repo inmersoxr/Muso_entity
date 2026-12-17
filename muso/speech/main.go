@@ -133,7 +133,15 @@ func (s *Server) recognize(pcm []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
 	audioContext := min(1500, max(512, ((len(pcm)/640+127)/64)*64))
-	cmd := exec.CommandContext(ctx, filepath.Join(s.root, "whisper-cli"), "-m", filepath.Join(s.root, "ggml-tiny-q5_1.bin"), "-f", input, "-l", "es", "-t", "3", "-ac", strconv.Itoa(audioContext), "-np", "-nt", "-otxt", "-of", output)
+	args := []string{"-np", "-nt", "-otxt", "-of", output}
+	if os.Getenv("MUSO_SHORT_SPEECH") == "1" && len(pcm) <= 5*16000*2 {
+		// A 20 ms context frame is 640 bytes. Add one half-second margin
+		// and preserve the full decoder configuration for longer questions.
+		audioContext = max(192, ((len(pcm)/640+25+31)/32)*32)
+		args = append(args, "-ng", "-nf", "-bs", "1", "-bo", "1")
+	}
+	base := []string{"-m", filepath.Join(s.root, "ggml-tiny-q5_1.bin"), "-f", input, "-l", "es", "-t", "3", "-ac", strconv.Itoa(audioContext)}
+	cmd := exec.CommandContext(ctx, filepath.Join(s.root, "whisper-cli"), append(base, args...)...)
 	if err = cmd.Run(); err != nil {
 		return "", errors.New("local speech recognition failed")
 	}

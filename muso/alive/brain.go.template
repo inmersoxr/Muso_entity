@@ -1,0 +1,18 @@
+package config
+
+import "os"
+
+// This overlay is opt-in and ephemeral. Stored TECHO5 preferences remain unchanged.
+var musoUseLocalVoice = func() bool {
+ _,err:=os.Stat("/run/muso-echo-local-voice")
+ return err==nil
+}()
+
+func musoBrain(c Config) Config {
+ if !musoUseLocalVoice {return c}
+ c.Brain=Brain{
+  Mode:BrainDirect, STT:"127.0.0.1:10302", TTS:"127.0.0.1:10301",
+  Voice:c.Brain.Voice, Language:"es", LLM:"http://127.0.0.1:18792/v1", Model:"openclaw/entity",
+ }
+ return c
+}

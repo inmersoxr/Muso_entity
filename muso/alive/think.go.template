@@ -12,9 +12,11 @@ import (
  "strings"
  "sync"
  "time"
+ "github.com/HuskerMinion/techo5/echod/internal/feature/voice"
 )
 
-const musoEndpoint = "http://127.0.0.1:8791/v1"
+const musoDirectEndpoint = "http://127.0.0.1:8791/v1"
+const musoGatewayEndpoint = "http://127.0.0.1:18792/v1"
 const musoPersonaPath = "/data/techo5-linux/muso-alive/persona.txt"
 
 var musoHistory struct {
@@ -22,7 +24,13 @@ var musoHistory struct {
  messages []map[string]string
  at time.Time
 }
-func musoThink(ctx context.Context, heard string) (string,error) {
+func musoThink(ctx context.Context, heard, endpoint string) (string,error) {
+ if ctx.Err()!=nil {return "",ctx.Err()}
+ if target,matched:=musoSurface(heard);matched {
+  if voice.MusoOpenSurface!=nil && voice.MusoOpenSurface(target) {return "",nil}
+  return "Esa aplicación no está disponible en este Echo.",nil
+ }
+ if reply,matched:=musoLocal(ctx,heard);matched{return reply,nil}
  ctx,cancel:=context.WithTimeout(ctx,48*time.Second)
  defer cancel()
  musoHistory.Lock()
@@ -35,9 +43,10 @@ func musoThink(ctx context.Context, heard string) (string,error) {
   if len(raw)>0 && len(raw)<=4096 { personality+="\nEstilo: "+strings.TrimSpace(string(raw)) }
  }
  msgs:=append([]map[string]string{{"role":"system","content":personality}},past...)
+ if endpoint==musoGatewayEndpoint { msgs=nil } // Existing authenticated satellite owns the stable Entity session.
  msgs=append(msgs,map[string]string{"role":"user","content":heard})
  payload,_:=json.Marshal(map[string]any{"model":"muso","messages":msgs,"stream":true,"max_tokens":96})
- req,err:=http.NewRequestWithContext(ctx,http.MethodPost,musoEndpoint+"/chat/completions",bytes.NewReader(payload))
+ req,err:=http.NewRequestWithContext(ctx,http.MethodPost,endpoint+"/chat/completions",bytes.NewReader(payload))
  if err!=nil { return "",err }
  req.Header.Set("Content-Type","application/json")
  res,err:=http.DefaultClient.Do(req)
@@ -46,6 +55,7 @@ func musoThink(ctx context.Context, heard string) (string,error) {
  if res.StatusCode!=http.StatusOK { return "No pude conectarme al modelo. Puedes intentarlo en un momento.",nil }
  reply,err:=musoReadStream(res.Body)
  if err!=nil { if ctx.Err()!=nil { return "",ctx.Err() }; return "La conexión se interrumpió. Puedes intentarlo de nuevo.",nil }
+ if endpoint==musoGatewayEndpoint { return reply,nil }
  musoHistory.Lock()
  musoHistory.messages=append(musoHistory.messages,map[string]string{"role":"user","content":heard},map[string]string{"role":"assistant","content":reply})
  if n:=len(musoHistory.messages); n>12 { musoHistory.messages=musoHistory.messages[n-12:] }
@@ -54,6 +64,16 @@ func musoThink(ctx context.Context, heard string) (string,error) {
  return reply,nil
 }
 
+func musoSurface(heard string) (string,bool) {
+ switch strings.ToLower(strings.Trim(strings.TrimSpace(heard),"¡!¿?.,;")) {
+ case "abre aplicaciones","abre las aplicaciones","abre las apps","muéstrame las aplicaciones","mostrar aplicaciones": return "apps",true
+ case "abre cámaras","abre la cámara","abre las cámaras","muéstrame las cámaras","mostrar cámaras":return "cameras",true
+ case "abre alarmas","abre las alarmas","abre temporizadores":return "alarms",true
+ case "abre radio","abre la radio":return "radio",true
+ case "abre el navegador","abre navegador":return "browser",true
+ default:return "",false
+ }
+}
 func musoReadStream(body io.Reader) (string,error) {
  scan:=bufio.NewScanner(io.LimitReader(body,256<<10))
  scan.Buffer(make([]byte,4096),64<<10)
