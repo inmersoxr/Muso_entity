@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/home"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/media"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/ring"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/timer"
@@ -159,7 +160,11 @@ func musoExecute(i musoIntent) string {
 		return "Alarmas activas a las " + strings.Join(alarms, ", a las ") + "."
 	case "radio":
 		if i.name == "" {
-			return "Dime qué emisora quieres escuchar."
+			saved, _ := musoTool("list_stations", nil)
+			i.name = musoChooseRadio(saved, home.Get().Radio().Stations)
+			if i.name == "" {
+				return "Dime qué emisora quieres escuchar."
+			}
 		}
 		result, ok := musoTool("play_radio", map[string]any{"station": i.name})
 		if !ok {
@@ -247,4 +252,14 @@ func musoSeconds(n int) string {
 		}
 	}
 	return strings.Join(pieces, " y ")
+}
+
+// Prefer existing favorites; don't invent a station or use the model to choose one.
+func musoChooseRadio(saved string, current []string) string {
+ saved = strings.TrimSpace(saved)
+ if saved != "" && !strings.HasPrefix(saved, "no stations") && !strings.HasPrefix(saved, "error:") {
+  if first, _, _ := strings.Cut(saved, "; "); strings.TrimSpace(first)!="" { return strings.TrimSpace(first) }
+ }
+ for _,name:=range current { if name=strings.TrimSpace(name); name!="" { return name } }
+ return ""
 }

@@ -1,6 +1,6 @@
 # Aplicaciones nativas y Muso
 
-Muso toma únicamente el lugar de la vista de reposo. El sistema operativo y las aplicaciones siguen siendo TECHO5. Los vídeos, cámaras, ajustes, alarmas, llamadas y reproducción pueden ocupar la pantalla con sus propias interfaces; Muso vuelve cuando ceden el primer plano. El selector **Apps** abre el cajón nativo y no una segunda lista de aplicaciones.
+Muso toma únicamente el lugar de la vista de reposo. El sistema operativo y las aplicaciones siguen siendo TECHO5. Los vídeos, cámaras, ajustes, alarmas, llamadas y reproducción pueden ocupar la pantalla con sus propias interfaces; Muso vuelve cuando ceden el primer plano. Las funciones se piden por voz, sin un botón de Muso. Se conserva el cajón nativo de TECHO5 como parte del sistema.
 
 | Capacidad | Ruta prevista/observada |
 |---|---|

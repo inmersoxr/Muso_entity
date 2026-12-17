@@ -62,12 +62,8 @@ func init() {
  registerScreen(customScreen{id:musoID,label:"Muso",rank:25,
   offered: func() bool { i,e:=os.Stat(musoRoot+"/face"); return e==nil && i.Mode().IsRegular() && i.Mode().Perm()&0111!=0 },
   next: func(s scene) time.Duration { if s.phase=="idle" && s.now.Unix()-musoFace.touched.Load()>90 { return 90*time.Millisecond }; return 50*time.Millisecond },
-  gesture:func(d *Display,g touch.Gesture, p image.Point) {
+  gesture:func(d *Display,g touch.Gesture, _ image.Point) {
    if g.Kind!=touch.Tap {return}
-   if z,ok:=customZoneAt(p);ok && z.kind=="muso_apps" {
-    d.openDrawer(drawerAddons)
-    return
-   }
    musoFace.touchPulse.Store(true); musoFace.touched.Store(time.Now().Unix()); d.wake()
   },
   draw:drawMuso,
@@ -172,15 +168,5 @@ func drawMuso(r *renderer,s scene) []customZone {
  }
  // Respect TECHO5's existing privacy indication, not an app-only mute indicator.
  if s.micOffSaid() || s.linkDown!="" { r.header(s) }
- if s.phase=="idle" {
-  size:=r.s(52)
-  b:=image.Rect(r.w-r.s(94),r.h-r.s(67),r.w-r.s(14),r.h-r.s(15))
-  if b.Dx()>0 && size>0 {
-   r.roundFill(b,float64(size)/2,color.RGBA{48,34,72,255},color.RGBA{35,24,53,255})
-   text:="Apps"
-   r.text(r.small,text,b.Min.X+(b.Dx()-r.width(r.small,text))/2,b.Min.Y+b.Dy()/2+r.s(6),hue)
-   return []customZone{{r:b,kind:"muso_apps"}}
-  }
- }
  return nil
 }

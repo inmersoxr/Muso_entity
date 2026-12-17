@@ -2,6 +2,7 @@ package assistant
 
 import (
  "strings"
+ "context"
  "testing"
 )
 func TestMusoStream(t *testing.T) {
@@ -22,5 +23,17 @@ func TestMusoStream(t *testing.T) {
 func TestMusoSurfaces(t *testing.T) {
  for _,p:=range [][2]string{{"¡Abre las aplicaciones!","apps"},{"abre la cámara","cameras"},{"abre las alarmas","alarms"},{"abre el navegador","browser"},{"abre la radio","radio"},{"prende la radio",""},{"enciende cámara oculta",""},{"abre YouTube en el navegador y entra a mi cuenta",""}} {
   got,_:=musoSurface(p[0]); if got!=p[1] {t.Errorf("intent %q: %q != %q",p[0],got,p[1])}
+ }
+}
+
+func TestMusoLocalDoesNotNeedGateway(t *testing.T) {
+ text,err:=musoThink(context.Background(),"¿Qué hora es?", "http://127.0.0.1:1")
+ if err!=nil || !strings.HasPrefix(text,"Son las ") {t.Fatalf("route must answer offline: %q, %v",text,err)}
+ for _, p := range []struct{saved string; stations []string; want string}{
+  {"Tomebamba; Otra",[]string{"Otra"},"Tomebamba"},
+  {"no stations available",[]string{"","Otra"},"Otra"},
+  {"error: service not configured",nil,""},
+ } {
+  if got:=musoChooseRadio(p.saved,p.stations);got!=p.want {t.Errorf("wanted %q, got %q",p.want,got)}
  }
 }
