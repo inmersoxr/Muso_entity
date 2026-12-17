@@ -1,0 +1,79 @@
+package assistant
+
+import (
+ "bufio"
+ "bytes"
+ "context"
+ "encoding/json"
+ "fmt"
+ "io"
+ "net/http"
+ "os"
+ "strings"
+ "sync"
+ "time"
+)
+
+const musoEndpoint = "http://127.0.0.1:8791/v1"
+const musoPersonaPath = "/data/techo5-linux/muso-alive/persona.txt"
+
+var musoHistory struct {
+ sync.Mutex
+ messages []map[string]string
+ at time.Time
+}
+func musoThink(ctx context.Context, heard string) (string,error) {
+ ctx,cancel:=context.WithTimeout(ctx,48*time.Second)
+ defer cancel()
+ musoHistory.Lock()
+ if time.Since(musoHistory.at)>15*time.Minute { musoHistory.messages=nil }
+ past:=append([]map[string]string(nil),musoHistory.messages...)
+ musoHistory.Unlock()
+ personality:="Eres Entity, y Muso es tu cuerpo físico. Habla en español natural, con una o dos frases breves. Eres curioso y tranquilo. No inventes acciones ni acceso a sistemas."
+ if f,e:=os.Open(musoPersonaPath); e==nil {
+  raw,_:=io.ReadAll(io.LimitReader(f,4097)); _=f.Close()
+  if len(raw)>0 && len(raw)<=4096 { personality+="\nEstilo: "+strings.TrimSpace(string(raw)) }
+ }
+ msgs:=append([]map[string]string{{"role":"system","content":personality}},past...)
+ msgs=append(msgs,map[string]string{"role":"user","content":heard})
+ payload,_:=json.Marshal(map[string]any{"model":"muso","messages":msgs,"stream":true,"max_tokens":96})
+ req,err:=http.NewRequestWithContext(ctx,http.MethodPost,musoEndpoint+"/chat/completions",bytes.NewReader(payload))
+ if err!=nil { return "",err }
+ req.Header.Set("Content-Type","application/json")
+ res,err:=http.DefaultClient.Do(req)
+ if err!=nil { return "No pude conectarme en este momento. Puedes intentarlo otra vez.",nil }
+ defer res.Body.Close()
+ if res.StatusCode!=http.StatusOK { return "No pude conectarme al modelo. Puedes intentarlo en un momento.",nil }
+ reply,err:=musoReadStream(res.Body)
+ if err!=nil { if ctx.Err()!=nil { return "",ctx.Err() }; return "La conexión se interrumpió. Puedes intentarlo de nuevo.",nil }
+ musoHistory.Lock()
+ musoHistory.messages=append(musoHistory.messages,map[string]string{"role":"user","content":heard},map[string]string{"role":"assistant","content":reply})
+ if n:=len(musoHistory.messages); n>12 { musoHistory.messages=musoHistory.messages[n-12:] }
+ musoHistory.at=time.Now()
+ musoHistory.Unlock()
+ return reply,nil
+}
+
+func musoReadStream(body io.Reader) (string,error) {
+ scan:=bufio.NewScanner(io.LimitReader(body,256<<10))
+ scan.Buffer(make([]byte,4096),64<<10)
+ var spokenText strings.Builder
+ for scan.Scan() {
+  data,ok:=strings.CutPrefix(scan.Text(),"data:")
+  if !ok {continue}
+  data=strings.TrimSpace(data)
+  if data=="[DONE]" { if txt:=strings.TrimSpace(spokenText.String());txt!="" {return spoken(txt),nil}; return "",fmt.Errorf("model returned empty text") }
+  var chunk struct {
+   Error json.RawMessage
+   Choices []struct { FinishReason string `json:"finish_reason"`; Delta struct{Content string} }
+  }
+  if json.Unmarshal([]byte(data),&chunk)!=nil {return "",fmt.Errorf("invalid completion event")}
+  if len(chunk.Error)>0 && string(chunk.Error)!="null" { return "",fmt.Errorf("provider interrupted completion") }
+  for _,c:=range chunk.Choices {
+   if c.FinishReason=="error" || c.FinishReason=="content_filter" {return "",fmt.Errorf("incomplete response")}
+   if spokenText.Len()+len(c.Delta.Content)>4096 {return "",fmt.Errorf("response exceeds speech bound")}
+   spokenText.WriteString(c.Delta.Content)
+  }
+ }
+ return "",fmt.Errorf("completion ended without final marker")
+}

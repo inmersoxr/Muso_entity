@@ -1,0 +1,20 @@
+package assistant
+
+import (
+ "strings"
+ "testing"
+)
+func TestMusoStream(t *testing.T) {
+ const delta = `data: {"choices":[{"delta":{"content":"Hola"}}]}`
+ const end = "data: [DONE]"
+ tt:=[]struct{name,input,want string}{
+  {"success",": keepalive\n"+delta+"\n\n"+end+"\n","Hola"},
+  {"truncated",delta+"\n",""},
+  {"provider error",delta+"\ndata: {\"error\":{\"message\":\"bad\"}}\n"+end+"\n",""},
+  {"reasoning only","data: {\"choices\":[{\"delta\":{\"reasoning\":\"private\"}}]}\n"+end,""},
+ }
+ for _,v:=range tt { t.Run(v.name,func(t *testing.T){
+  got,err:=musoReadStream(strings.NewReader(v.input))
+  if got!=v.want || (v.want=="")!=(err!=nil) {t.Fatalf("got %q, %v",got,err)}
+ }) }
+}
