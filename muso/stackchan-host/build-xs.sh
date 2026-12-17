@@ -13,6 +13,7 @@ trap 'test -n "$scratch" && rm -rf -- "$scratch"' EXIT INT TERM
 mkdir "$scratch/source"
 git -C "$source" archive "$pin" xs modules/data/text modules/data/base64 licenses | tar -x -C "$scratch/source"
 sdk="$scratch/source"
+export MODDABLE="$sdk"
 python3 "$this/patch-xst-stdio.py" "$sdk"
 for c in modules/data/text/decoder/textdecoder.c modules/data/text/encoder/textencoder.c modules/data/base64/modBase64.c; do
   cp "$sdk/$c" "$sdk/xs/makefiles/lin/"
